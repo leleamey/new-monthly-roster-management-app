@@ -6,7 +6,7 @@ import {
 } from 'date-fns';
 import {
   Plus, X, Wand2, Trash2, AlertTriangle, UserPlus,
-  RefreshCw
+  RefreshCw, Copy, ChevronDown, CheckSquare, Square
 } from 'lucide-react';
 
 interface AssignModalProps {
@@ -15,10 +15,36 @@ interface AssignModalProps {
 }
 
 function AssignModal({ date, onClose }: AssignModalProps) {
-  const { users, shifts, roster, leaves, assignShift, removeShift, darkMode, currentUser } = useStore();
+  const { users, shifts, roster, leaves, assignShift, removeShift, darkMode, currentUser, currentMonth, copyDayRoster } = useStore();
   const isAdmin = currentUser?.role === 'admin';
   const [selectedUser, setSelectedUser] = useState('');
   const [selectedShift, setSelectedShift] = useState('');
+  const [showReplicate, setShowReplicate] = useState(false);
+  const [selectedDates, setSelectedDates] = useState<string[]>([]);
+
+  // Build list of all other days in the current month
+  const daysInMonth = getDaysInMonth(currentMonth);
+  const year = currentMonth.getFullYear();
+  const month = currentMonth.getMonth();
+  const firstDayOfMonth = getDay(startOfMonth(currentMonth));
+  const otherDays = Array.from({ length: daysInMonth }, (_, i) => {
+    const dayNum = i + 1;
+    const d = format(new Date(year, month, dayNum), 'yyyy-MM-dd');
+    return { dayNum, date: d, weekday: new Date(year, month, dayNum).getDay() };
+  }).filter(d => d.date !== date);
+
+  const toggleDate = (d: string) =>
+    setSelectedDates(prev => prev.includes(d) ? prev.filter(x => x !== d) : [...prev, d]);
+  const selectAll = () => setSelectedDates(otherDays.map(d => d.date));
+  const selectWeekdays = () => setSelectedDates(otherDays.filter(d => d.weekday !== 0 && d.weekday !== 6).map(d => d.date));
+  const clearSelection = () => setSelectedDates([]);
+
+  const handleCopy = () => {
+    if (selectedDates.length === 0) return;
+    copyDayRoster(date, selectedDates);
+    setSelectedDates([]);
+    setShowReplicate(false);
+  };
 
   const dayRoster = roster.filter(r => r.date === date);
   const activeUsers = users.filter(u => u.status === 'active');
@@ -148,6 +174,96 @@ function AssignModal({ date, onClose }: AssignModalProps) {
               >
                 Assign Shift
               </button>
+            </div>
+          )}
+
+          {/* Replicate Shifts */}
+          {isAdmin && dayRoster.length > 0 && (
+            <div className={`rounded-xl border overflow-hidden ${darkMode ? 'border-gray-600' : 'border-blue-100'}`}>
+              <button
+                onClick={() => setShowReplicate(!showReplicate)}
+                className={`w-full flex items-center justify-between px-4 py-3 text-sm font-semibold transition-colors ${darkMode ? 'bg-gray-700/50 hover:bg-gray-700 text-gray-200' : 'bg-blue-50 hover:bg-blue-100 text-blue-800'}`}
+              >
+                <span className="flex items-center gap-2">
+                  <Copy className="w-4 h-4 text-blue-500" />
+                  Replicate Shifts to Other Days
+                </span>
+                <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${showReplicate ? 'rotate-180' : ''}`} />
+              </button>
+
+              {showReplicate && (
+                <div className={`p-4 space-y-3 ${darkMode ? 'bg-gray-800' : 'bg-white'}`}>
+                  {/* Quick select buttons */}
+                  <div className="flex flex-wrap gap-2">
+                    <button onClick={selectAll} className="text-xs px-2.5 py-1 bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 rounded-lg font-medium hover:bg-blue-200 transition-colors">
+                      Select All
+                    </button>
+                    <button onClick={selectWeekdays} className="text-xs px-2.5 py-1 bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 rounded-lg font-medium hover:bg-indigo-200 transition-colors">
+                      Weekdays Only
+                    </button>
+                    <button onClick={clearSelection} className="text-xs px-2.5 py-1 bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-400 rounded-lg font-medium hover:bg-gray-200 transition-colors">
+                      Clear
+                    </button>
+                    {selectedDates.length > 0 && (
+                      <span className="text-xs px-2.5 py-1 bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400 rounded-lg font-medium">
+                        {selectedDates.length} day{selectedDates.length !== 1 ? 's' : ''} selected
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Day headers */}
+                  <div className="grid grid-cols-7 text-center mb-1">
+                    {['Su','Mo','Tu','We','Th','Fr','Sa'].map(d => (
+                      <div key={d} className={`text-[10px] font-semibold py-0.5 ${d === 'Su' || d === 'Sa' ? 'text-red-400' : darkMode ? 'text-gray-400' : 'text-gray-500'}`}>{d}</div>
+                    ))}
+                  </div>
+
+                  {/* Day grid */}
+                  <div className="grid grid-cols-7 gap-0.5">
+                    {/* Leading empty cells */}
+                    {Array.from({ length: firstDayOfMonth }).map((_, i) => (
+                      <div key={`e-${i}`} />
+                    ))}
+                    {Array.from({ length: daysInMonth }, (_, i) => {
+                      const dayNum = i + 1;
+                      const d = format(new Date(year, month, dayNum), 'yyyy-MM-dd');
+                      const isCurrentDay = d === date;
+                      const isSelected = selectedDates.includes(d);
+                      const isWeekend = new Date(year, month, dayNum).getDay() === 0 || new Date(year, month, dayNum).getDay() === 6;
+                      return (
+                        <button
+                          key={d}
+                          disabled={isCurrentDay}
+                          onClick={() => toggleDate(d)}
+                          className={`
+                            relative w-full aspect-square flex items-center justify-center rounded-lg text-xs font-medium transition-all
+                            ${isCurrentDay ? 'bg-blue-600 text-white cursor-default opacity-80' : ''}
+                            ${isSelected && !isCurrentDay ? 'bg-blue-500 text-white ring-2 ring-blue-300' : ''}
+                            ${!isSelected && !isCurrentDay ? (isWeekend ? (darkMode ? 'text-red-400 hover:bg-gray-700' : 'text-red-400 hover:bg-red-50') : (darkMode ? 'text-gray-300 hover:bg-gray-700' : 'text-gray-700 hover:bg-gray-100')) : ''}
+                          `}
+                        >
+                          {dayNum}
+                          {isCurrentDay && <span className="absolute -top-1 -right-1 w-2 h-2 bg-yellow-400 rounded-full" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className={`text-[11px] ${darkMode ? 'text-gray-400' : 'text-gray-500'}`}>
+                    <span className="inline-block w-2 h-2 bg-blue-600 rounded-full mr-1" />Current day &nbsp;·&nbsp;
+                    <span className="inline-block w-2 h-2 bg-blue-500 rounded-full mr-1" />Selected &nbsp;·&nbsp; Existing shifts on target days will be replaced.
+                  </div>
+
+                  <button
+                    onClick={handleCopy}
+                    disabled={selectedDates.length === 0}
+                    className="w-full py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm font-semibold rounded-lg transition-colors flex items-center justify-center gap-2"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                    Copy Shifts to {selectedDates.length > 0 ? `${selectedDates.length} Day${selectedDates.length !== 1 ? 's' : ''}` : 'Selected Days'}
+                  </button>
+                </div>
+              )}
             </div>
           )}
 

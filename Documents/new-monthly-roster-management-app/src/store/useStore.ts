@@ -94,6 +94,7 @@ interface AppState {
   bulkAssignMonth: (month: Date) => void;
   autoGenerateRoster: (month: Date) => void;
   clearMonthRoster: (month: Date) => void;
+  copyDayRoster: (sourceDate: string, targetDates: string[]) => void;
 
   // Actions - Leaves
   applyLeave: (userId: string, date: string, reason: string) => void;
@@ -328,6 +329,35 @@ export const useStore = create<AppState>((set, get) => ({
     const monthStr = format(month, 'yyyy-MM');
     set(state => ({ roster: state.roster.filter(r => !r.date.startsWith(monthStr)) }));
     get().addAuditLog('ROSTER_CLEARED', get().currentUser?.id || '', `Roster cleared for ${format(month, 'MMMM yyyy')}`);
+  },
+
+  copyDayRoster: (sourceDate, targetDates) => {
+    const { roster, leaves } = get();
+    const sourceEntries = roster.filter(r => r.date === sourceDate);
+    if (sourceEntries.length === 0) {
+      get().addNotification('No shifts on source day to copy', 'warning');
+      return;
+    }
+    const newEntries: RosterEntry[] = [];
+    targetDates.forEach(targetDate => {
+      sourceEntries.forEach(entry => {
+        const hasLeave = leaves.some(
+          l => l.userId === entry.userId && l.date === targetDate && l.status === 'approved'
+        );
+        if (!hasLeave) {
+          newEntries.push({ id: generateId(), userId: entry.userId, shiftId: entry.shiftId, date: targetDate });
+        }
+      });
+    });
+    // Replace existing entries on target dates, then add copies
+    set(state => ({
+      roster: [
+        ...state.roster.filter(r => !targetDates.includes(r.date)),
+        ...newEntries,
+      ],
+    }));
+    get().addAuditLog('ROSTER_COPIED', get().currentUser?.id || '', `Copied shifts from ${sourceDate} to ${targetDates.length} day(s)`);
+    get().addNotification(`Shifts copied to ${targetDates.length} day(s)`, 'success');
   },
 
   applyLeave: (userId, date, reason) => {
