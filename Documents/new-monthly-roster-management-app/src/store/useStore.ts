@@ -120,6 +120,7 @@ const SAMPLE_SHIFTS: Shift[] = [
 
 const SAMPLE_USERS: User[] = [
   { id: 'u1', name: 'Admin User', email: 'admin@teamroster.com', role: 'admin', status: 'active' },
+  { id: 'u2', name: 'Amey', email: 'amey@teamroster.com', role: 'admin', status: 'active' },
 ];
 
 function generateSampleRoster(): RosterEntry[] {
