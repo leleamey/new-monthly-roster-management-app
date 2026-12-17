@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { format, getDaysInMonth } from 'date-fns';
+import * as OTPAuth from 'otpauth';
 
 export type Role = 'admin' | 'user';
 export type ShiftType = 'S1' | 'S2' | 'S3';
@@ -12,6 +13,8 @@ export interface User {
   role: Role;
   status: 'active' | 'inactive';
   avatar?: string;
+  twoFactorEnabled?: boolean;
+  twoFactorSecret?: string;
 }
 
 export interface Shift {
@@ -78,8 +81,16 @@ interface AppState {
   selectedDate: string | null;
 
   // Actions - Auth
-  login: (email: string, password: string) => boolean;
+  login: (email: string, password: string) => boolean | 'twofa';
+  verifyLoginOtp: (token: string) => boolean;
   logout: () => void;
+
+  // Actions - 2FA
+  pendingUserId: string | null;
+  pendingTwoFactorSecret: string | null;
+  initSetupTwoFactor: () => { secret: string; qrUri: string } | null;
+  confirmSetupTwoFactor: (token: string) => boolean;
+  disableTwoFactor: (token: string) => boolean;
 
   // Actions - Users
   addUser: (user: Omit<User, 'id'>) => void;
@@ -112,16 +123,59 @@ interface AppState {
   addNotification: (message: string, type: Notification['type']) => void;
 }
 
-// Sample data
+// ─── 2FA localStorage helpers ───────────────────────────────────────────────
+const TFA_KEY = 'teamroster_2fa';
+
+function load2FAMap(): Record<string, { secret: string; enabled: boolean }> {
+  try { return JSON.parse(localStorage.getItem(TFA_KEY) || '{}'); }
+  catch { return {}; }
+}
+
+function persist2FA(userId: string, secret: string, enabled: boolean) {
+  const map = load2FAMap();
+  map[userId] = { secret, enabled };
+  localStorage.setItem(TFA_KEY, JSON.stringify(map));
+}
+
+function clear2FA(userId: string) {
+  const map = load2FAMap();
+  delete map[userId];
+  localStorage.setItem(TFA_KEY, JSON.stringify(map));
+}
+
+function validateTotp(secret: string, token: string): boolean {
+  try {
+    const totp = new OTPAuth.TOTP({
+      secret: OTPAuth.Secret.fromBase32(secret),
+      algorithm: 'SHA1',
+      digits: 6,
+      period: 30,
+    });
+    return totp.validate({ token: token.replace(/\s/g, ''), window: 1 }) !== null;
+  } catch {
+    return false;
+  }
+}
+
+// ─── Sample data ─────────────────────────────────────────────────────────────
 const SAMPLE_SHIFTS: Shift[] = [
   { id: 's1', name: 'S1', label: 'Morning Shift', startTime: '06:00', endTime: '14:00', color: '#10b981' },
   { id: 's2', name: 'S2', label: 'Evening Shift', startTime: '14:00', endTime: '22:00', color: '#f59e0b' },
   { id: 's3', name: 'S3', label: 'Night Shift', startTime: '22:00', endTime: '06:00', color: '#8b5cf6' },
 ];
 
+const _stored2FA = load2FAMap();
 const SAMPLE_USERS: User[] = [
-  { id: 'u1', name: 'Admin User', email: 'admin@teamroster.com', role: 'admin', status: 'active' },
-  { id: 'u2', name: 'Amey', email: 'amey@teamroster.com', role: 'admin', status: 'active' },
+  {
+    id: 'u1', name: 'Admin User', email: 'admin@teamroster.com', role: 'admin', status: 'active',
+    twoFactorEnabled: _stored2FA['u1']?.enabled ?? false,
+    twoFactorSecret: _stored2FA['u1']?.secret,
+  },
+  {
+    id: 'u2', name: 'Amey', email: 'amey@teamroster.com', role: 'admin', status: 'active',
+    twoFactorEnabled: _stored2FA['u2']?.enabled ?? false,
+    twoFactorSecret: _stored2FA['u2']?.secret,
+  },
 ];
 
 function generateSampleRoster(): RosterEntry[] {
@@ -137,6 +191,8 @@ const generateId = () => Math.random().toString(36).substring(2, 11) + Date.now(
 export const useStore = create<AppState>((set, get) => ({
   currentUser: null,
   isAuthenticated: false,
+  pendingUserId: null,
+  pendingTwoFactorSecret: null,
   users: SAMPLE_USERS,
   shifts: SAMPLE_SHIFTS,
   roster: generateSampleRoster(),
@@ -158,11 +214,27 @@ export const useStore = create<AppState>((set, get) => ({
 
   login: (email, password) => {
     const users = get().users;
-    // Simple auth: any user with correct email pattern
     const user = users.find(u => u.email.toLowerCase() === email.toLowerCase());
     if (user && password.length >= 4) {
-      set({ currentUser: user, isAuthenticated: true });
+      if (user.twoFactorEnabled && user.twoFactorSecret) {
+        set({ pendingUserId: user.id });
+        return 'twofa';
+      }
+      set({ currentUser: user, isAuthenticated: true, pendingUserId: null });
       get().addAuditLog('USER_LOGIN', user.id, `${user.name} logged in`);
+      return true;
+    }
+    return false;
+  },
+
+  verifyLoginOtp: (token) => {
+    const { pendingUserId, users } = get();
+    if (!pendingUserId) return false;
+    const user = users.find(u => u.id === pendingUserId);
+    if (!user?.twoFactorSecret) return false;
+    if (validateTotp(user.twoFactorSecret, token)) {
+      set({ currentUser: user, isAuthenticated: true, pendingUserId: null });
+      get().addAuditLog('USER_LOGIN', user.id, `${user.name} logged in (2FA)`);
       return true;
     }
     return false;
@@ -171,7 +243,62 @@ export const useStore = create<AppState>((set, get) => ({
   logout: () => {
     const user = get().currentUser;
     if (user) get().addAuditLog('USER_LOGOUT', user.id, `${user.name} logged out`);
-    set({ currentUser: null, isAuthenticated: false, activeView: 'dashboard' });
+    set({ currentUser: null, isAuthenticated: false, activeView: 'dashboard', pendingUserId: null });
+  },
+
+  initSetupTwoFactor: () => {
+    const { currentUser } = get();
+    if (!currentUser) return null;
+    const secret = new OTPAuth.Secret({ size: 20 });
+    const totp = new OTPAuth.TOTP({
+      issuer: 'TeamRoster Pro',
+      label: currentUser.email,
+      algorithm: 'SHA1',
+      digits: 6,
+      period: 30,
+      secret,
+    });
+    const secretBase32 = secret.base32;
+    const qrUri = totp.toString();
+    set({ pendingTwoFactorSecret: secretBase32 });
+    return { secret: secretBase32, qrUri };
+  },
+
+  confirmSetupTwoFactor: (token) => {
+    const { pendingTwoFactorSecret, currentUser } = get();
+    if (!pendingTwoFactorSecret || !currentUser) return false;
+    if (!validateTotp(pendingTwoFactorSecret, token)) return false;
+    persist2FA(currentUser.id, pendingTwoFactorSecret, true);
+    set(state => ({
+      pendingTwoFactorSecret: null,
+      users: state.users.map(u =>
+        u.id === currentUser.id
+          ? { ...u, twoFactorEnabled: true, twoFactorSecret: pendingTwoFactorSecret }
+          : u
+      ),
+      currentUser: { ...currentUser, twoFactorEnabled: true, twoFactorSecret: pendingTwoFactorSecret },
+    }));
+    get().addAuditLog('2FA_ENABLED', currentUser.id, `${currentUser.name} enabled two-factor authentication`);
+    get().addNotification('Two-factor authentication enabled', 'success');
+    return true;
+  },
+
+  disableTwoFactor: (token) => {
+    const { currentUser } = get();
+    if (!currentUser?.twoFactorSecret) return false;
+    if (!validateTotp(currentUser.twoFactorSecret, token)) return false;
+    clear2FA(currentUser.id);
+    set(state => ({
+      users: state.users.map(u =>
+        u.id === currentUser.id
+          ? { ...u, twoFactorEnabled: false, twoFactorSecret: undefined }
+          : u
+      ),
+      currentUser: { ...currentUser, twoFactorEnabled: false, twoFactorSecret: undefined },
+    }));
+    get().addAuditLog('2FA_DISABLED', currentUser.id, `${currentUser.name} disabled two-factor authentication`);
+    get().addNotification('Two-factor authentication disabled', 'info');
+    return true;
   },
 
   addUser: (userData) => {

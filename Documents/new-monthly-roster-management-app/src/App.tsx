@@ -11,15 +11,44 @@ import UserManagement from './components/UserManagement';
 import AuditLogs from './components/AuditLogs';
 import Settings from './components/Settings';
 import WhatsAppButton from './components/WhatsAppButton';
+import TwoFactorSetup from './components/TwoFactorSetup';
 import { exportToExcel, exportToPDF, generateRosterMessage, getWhatsAppLink, getEmailLink } from './utils/exportUtils';
 import { format } from 'date-fns';
 
 export default function App() {
-  const { isAuthenticated, activeView, darkMode, roster, users, shifts, currentMonth } = useStore();
+  const { isAuthenticated, activeView, darkMode, roster, users, shifts, currentMonth, currentUser } = useStore();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [skip2FASetup, setSkip2FASetup] = useState(false);
 
   if (!isAuthenticated) {
     return <Login />;
+  }
+
+  // Admin users who haven't set up 2FA yet → prompt them to set it up
+  const needs2FASetup =
+    !skip2FASetup &&
+    currentUser?.role === 'admin' &&
+    !currentUser?.twoFactorEnabled;
+
+  if (needs2FASetup) {
+    return (
+      <div className={`min-h-screen flex items-center justify-center p-4 ${darkMode ? 'bg-gray-900' : 'bg-gradient-to-br from-blue-950 via-blue-900 to-indigo-900'}`}>
+        <div className="w-full max-w-md">
+          <div className="text-center mb-6">
+            <p className="text-blue-300 text-sm">Logged in as <strong className="text-white">{currentUser?.name}</strong></p>
+            <h2 className="text-2xl font-bold text-white mt-1">Secure Your Account</h2>
+            <p className="text-blue-300/70 text-sm mt-1">Set up two-factor authentication to protect admin access</p>
+          </div>
+          <TwoFactorSetup inline onClose={() => setSkip2FASetup(true)} onDone={() => setSkip2FASetup(false)} />
+          <button
+            onClick={() => setSkip2FASetup(true)}
+            className="w-full mt-3 py-2 text-blue-300/50 hover:text-blue-200 text-sm transition-colors"
+          >
+            Skip for now (not recommended)
+          </button>
+        </div>
+      </div>
+    );
   }
 
   const handleExcelExport = () => {
