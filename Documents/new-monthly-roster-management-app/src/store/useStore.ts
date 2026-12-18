@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { persist, createJSONStorage } from 'zustand/middleware';
 import { format, getDaysInMonth } from 'date-fns';
 import * as OTPAuth from 'otpauth';
 
@@ -194,7 +195,7 @@ function generateSampleLeaves(): LeaveRequest[] {
 
 const generateId = () => Math.random().toString(36).substring(2, 11) + Date.now().toString(36);
 
-export const useStore = create<AppState>((set, get) => ({
+export const useStore = create<AppState>()(persist((set, get) => ({
   currentUser: null,
   isAuthenticated: false,
   pendingUserId: null,
@@ -343,7 +344,9 @@ export const useStore = create<AppState>((set, get) => ({
     set(state => ({
       users: state.users.filter(u => u.id !== id),
       roster: state.roster.filter(r => r.userId !== id),
+      leaves: state.leaves.filter(l => l.userId !== id),
     }));
+    clear2FA(id);
     get().addAuditLog('USER_DELETED', get().currentUser?.id || '', `Deleted user: ${user?.name}`, id);
     get().addNotification(`User ${user?.name} deleted`, 'info');
   },
@@ -576,5 +579,27 @@ export const useStore = create<AppState>((set, get) => ({
       read: false,
     };
     set(state => ({ notifications: [notif, ...state.notifications].slice(0, 50) }));
+  },
+}), {
+  // Saved in the browser's localStorage so data survives logout/reload.
+  // The login session is deliberately NOT saved: every visit must log in + pass 2FA.
+  name: 'teamroster_data',
+  version: 1,
+  storage: createJSONStorage(() => localStorage),
+  partialize: (state) => ({
+    users: state.users,
+    shifts: state.shifts,
+    roster: state.roster,
+    leaves: state.leaves,
+    auditLogs: state.auditLogs,
+    darkMode: state.darkMode,
+  }),
+  merge: (persisted, current) => {
+    const saved = (persisted ?? {}) as Partial<AppState>;
+    const tfa = load2FAMap();
+    const users = (saved.users && saved.users.length ? saved.users : current.users).map(u =>
+      tfa[u.id] ? { ...u, twoFactorEnabled: tfa[u.id].enabled, twoFactorSecret: tfa[u.id].secret } : u
+    );
+    return { ...current, ...saved, users };
   },
 }));
