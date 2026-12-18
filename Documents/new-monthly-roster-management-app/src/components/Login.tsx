@@ -1,12 +1,14 @@
 import React, { useRef, useState } from 'react';
 import { useStore } from '../store/useStore';
+import TwoFactorSetup from './TwoFactorSetup';
 import { Shield, Eye, EyeOff, Users, ChevronRight, KeyRound, ArrowLeft } from 'lucide-react';
 
-type Step = 'credentials' | 'otp';
+type Step = 'credentials' | 'otp' | 'setup';
 
 export default function Login() {
   const login = useStore(s => s.login);
   const verifyLoginOtp = useStore(s => s.verifyLoginOtp);
+  const cancelPendingLogin = useStore(s => s.cancelPendingLogin);
 
   const [step, setStep] = useState<Step>('credentials');
   const [email, setEmail] = useState('');
@@ -31,6 +33,8 @@ export default function Login() {
     if (result === 'twofa') {
       setStep('otp');
       setTimeout(() => otpRef.current?.focus(), 100);
+    } else if (result === 'setup') {
+      setStep('setup');
     } else if (!result) {
       setError('Invalid email or password.');
     }
@@ -212,12 +216,32 @@ export default function Login() {
 
               <button
                 type="button"
-                onClick={() => { setStep('credentials'); setOtp(''); setError(''); }}
+                onClick={() => { cancelPendingLogin(); setStep('credentials'); setOtp(''); setError(''); }}
                 className="w-full py-2.5 text-blue-300/70 hover:text-blue-200 text-sm flex items-center justify-center gap-1.5 transition-colors"
               >
                 <ArrowLeft className="w-3.5 h-3.5" /> Back to login
               </button>
             </form>
+          </div>
+        )}
+
+        {/* ── Step 2b: Mandatory 2FA enrolment (cannot be skipped) ── */}
+        {step === 'setup' && (
+          <div>
+            <div className="text-center mb-4">
+              <h2 className="text-xl font-semibold text-white">Two-factor authentication required</h2>
+              <p className="text-blue-300/70 text-sm mt-1">
+                Your organisation requires 2FA for every account. Set it up to finish signing in.
+              </p>
+            </div>
+            <TwoFactorSetup
+              inline
+              onClose={() => {
+                cancelPendingLogin();
+                setStep('credentials');
+                setPassword('');
+              }}
+            />
           </div>
         )}
 

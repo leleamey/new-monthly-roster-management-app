@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useStore } from '../store/useStore';
+import { useStore, REQUIRE_2FA } from '../store/useStore';
 import { format } from 'date-fns';
 import {
   Settings as SettingsIcon, Moon, Sun, Clock, Users,
@@ -131,7 +131,11 @@ export default function Settings() {
               </p>
             </div>
 
-            {!showDisableForm ? (
+            {REQUIRE_2FA ? (
+              <p className={`text-xs ${darkMode ? 'text-gray-400' : 'text-gray-500'}`}>
+                2FA is mandatory for all accounts and cannot be disabled.
+              </p>
+            ) : !showDisableForm ? (
               <button
                 onClick={() => setShowDisableForm(true)}
                 className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-medium transition-colors border ${darkMode ? 'border-red-700 text-red-400 hover:bg-red-900/20' : 'border-red-300 text-red-600 hover:bg-red-50'}`}

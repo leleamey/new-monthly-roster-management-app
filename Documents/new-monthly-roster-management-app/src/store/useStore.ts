@@ -81,7 +81,7 @@ interface AppState {
   selectedDate: string | null;
 
   // Actions - Auth
-  login: (email: string, password: string) => boolean | 'twofa';
+  login: (email: string, password: string) => boolean | 'twofa' | 'setup';
   verifyLoginOtp: (token: string) => boolean;
   logout: () => void;
 
@@ -91,6 +91,7 @@ interface AppState {
   initSetupTwoFactor: () => { secret: string; qrUri: string } | null;
   confirmSetupTwoFactor: (token: string) => boolean;
   disableTwoFactor: (token: string) => boolean;
+  cancelPendingLogin: () => void;
 
   // Actions - Users
   addUser: (user: Omit<User, 'id'>) => void;
@@ -122,6 +123,11 @@ interface AppState {
   addAuditLog: (action: string, userId: string, details: string, targetId?: string) => void;
   addNotification: (message: string, type: Notification['type']) => void;
 }
+
+// ─── 2FA policy ──────────────────────────────────────────────────────────────
+// When true, every account must have TOTP 2FA. Users without it are forced to
+// enrol during login and are NOT authenticated until enrolment is verified.
+export const REQUIRE_2FA = true;
 
 // ─── 2FA localStorage helpers ───────────────────────────────────────────────
 const TFA_KEY = 'teamroster_2fa';
@@ -216,9 +222,15 @@ export const useStore = create<AppState>((set, get) => ({
     const users = get().users;
     const user = users.find(u => u.email.toLowerCase() === email.toLowerCase());
     if (user && password.length >= 4) {
+      if (user.status !== 'active') return false;
       if (user.twoFactorEnabled && user.twoFactorSecret) {
-        set({ pendingUserId: user.id });
+        set({ pendingUserId: user.id, currentUser: null, isAuthenticated: false });
         return 'twofa';
+      }
+      if (REQUIRE_2FA) {
+        // No session until the user enrols 2FA and verifies a code
+        set({ pendingUserId: user.id, currentUser: null, isAuthenticated: false });
+        return 'setup';
       }
       set({ currentUser: user, isAuthenticated: true, pendingUserId: null });
       get().addAuditLog('USER_LOGIN', user.id, `${user.name} logged in`);
@@ -243,16 +255,22 @@ export const useStore = create<AppState>((set, get) => ({
   logout: () => {
     const user = get().currentUser;
     if (user) get().addAuditLog('USER_LOGOUT', user.id, `${user.name} logged out`);
-    set({ currentUser: null, isAuthenticated: false, activeView: 'dashboard', pendingUserId: null });
+    set({ currentUser: null, isAuthenticated: false, activeView: 'dashboard', pendingUserId: null, pendingTwoFactorSecret: null });
+  },
+
+  cancelPendingLogin: () => {
+    set({ pendingUserId: null, pendingTwoFactorSecret: null });
   },
 
   initSetupTwoFactor: () => {
-    const { currentUser } = get();
-    if (!currentUser) return null;
+    const { currentUser, pendingUserId, users } = get();
+    // Either an authenticated user, or a user mid-login who must enrol
+    const target = currentUser ?? users.find(u => u.id === pendingUserId) ?? null;
+    if (!target) return null;
     const secret = new OTPAuth.Secret({ size: 20 });
     const totp = new OTPAuth.TOTP({
       issuer: 'TeamRoster Pro',
-      label: currentUser.email,
+      label: target.email,
       algorithm: 'SHA1',
       digits: 6,
       period: 30,
@@ -265,25 +283,30 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   confirmSetupTwoFactor: (token) => {
-    const { pendingTwoFactorSecret, currentUser } = get();
-    if (!pendingTwoFactorSecret || !currentUser) return false;
+    const { pendingTwoFactorSecret, currentUser, pendingUserId, users } = get();
+    const target = currentUser ?? users.find(u => u.id === pendingUserId) ?? null;
+    if (!pendingTwoFactorSecret || !target) return false;
     if (!validateTotp(pendingTwoFactorSecret, token)) return false;
-    persist2FA(currentUser.id, pendingTwoFactorSecret, true);
+    persist2FA(target.id, pendingTwoFactorSecret, true);
+    const updated: User = { ...target, twoFactorEnabled: true, twoFactorSecret: pendingTwoFactorSecret };
+    const wasPendingLogin = !currentUser;
     set(state => ({
       pendingTwoFactorSecret: null,
-      users: state.users.map(u =>
-        u.id === currentUser.id
-          ? { ...u, twoFactorEnabled: true, twoFactorSecret: pendingTwoFactorSecret }
-          : u
-      ),
-      currentUser: { ...currentUser, twoFactorEnabled: true, twoFactorSecret: pendingTwoFactorSecret },
+      pendingUserId: null,
+      users: state.users.map(u => (u.id === target.id ? updated : u)),
+      currentUser: updated,
+      isAuthenticated: true,
     }));
-    get().addAuditLog('2FA_ENABLED', currentUser.id, `${currentUser.name} enabled two-factor authentication`);
+    if (wasPendingLogin) {
+      get().addAuditLog('USER_LOGIN', target.id, `${target.name} logged in (2FA enrolled)`);
+    }
+    get().addAuditLog('2FA_ENABLED', target.id, `${target.name} enabled two-factor authentication`);
     get().addNotification('Two-factor authentication enabled', 'success');
     return true;
   },
 
   disableTwoFactor: (token) => {
+    if (REQUIRE_2FA) return false; // 2FA is mandatory by policy
     const { currentUser } = get();
     if (!currentUser?.twoFactorSecret) return false;
     if (!validateTotp(currentUser.twoFactorSecret, token)) return false;
