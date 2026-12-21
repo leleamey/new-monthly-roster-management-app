@@ -1,16 +1,15 @@
 import React, { useRef, useState } from 'react';
 import { useStore } from '../store/useStore';
 import TwoFactorSetup from './TwoFactorSetup';
+import ChangePassword from './ChangePassword';
 import { Shield, Eye, EyeOff, Users, ChevronRight, KeyRound, ArrowLeft } from 'lucide-react';
-
-type Step = 'credentials' | 'otp' | 'setup';
 
 export default function Login() {
   const login = useStore(s => s.login);
-  const verifyLoginOtp = useStore(s => s.verifyLoginOtp);
-  const cancelPendingLogin = useStore(s => s.cancelPendingLogin);
+  const verifyTwoFactor = useStore(s => s.verifyTwoFactor);
+  const logout = useStore(s => s.logout);
+  const step = useStore(s => s.authStage);
 
-  const [step, setStep] = useState<Step>('credentials');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -19,24 +18,16 @@ export default function Login() {
   const [loading, setLoading] = useState(false);
   const otpRef = useRef<HTMLInputElement>(null);
 
-  const quickLogins = [
-    { label: 'Admin', email: 'admin@teamroster.com', role: 'Full Access' },
-    { label: 'Amey', email: 'amey@teamroster.com', role: 'Admin' },
-  ];
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setLoading(true);
-    await new Promise(r => setTimeout(r, 500));
-    const result = login(email, password);
-    if (result === 'twofa') {
-      setStep('otp');
+    const result = await login(email, password);
+    if (result.ok) {
+      setPassword('');
       setTimeout(() => otpRef.current?.focus(), 100);
-    } else if (result === 'setup') {
-      setStep('setup');
-    } else if (!result) {
-      setError('Invalid email or password.');
+    } else {
+      setError(result.error ?? 'Sign-in failed');
     }
     setLoading(false);
   };
@@ -45,19 +36,13 @@ export default function Login() {
     e.preventDefault();
     setError('');
     setLoading(true);
-    await new Promise(r => setTimeout(r, 300));
-    const ok = verifyLoginOtp(otp.replace(/\s/g, ''));
-    if (!ok) {
-      setError('Incorrect code. Check your authenticator app and try again.');
-      setOtp('');
-    }
+    const result = await verifyTwoFactor(otp);
+    if (!result.ok) setError(result.error ?? 'Incorrect code');
+    setOtp('');
     setLoading(false);
   };
 
-  const quickLogin = (qEmail: string) => {
-    setEmail(qEmail);
-    setPassword('pass123');
-  };
+  const cancel = () => { logout(); setOtp(''); setError(''); };
 
   const bg = (
     <div className="absolute inset-0 overflow-hidden pointer-events-none">
@@ -82,7 +67,7 @@ export default function Login() {
         </div>
 
         {/* ── Step 1: Credentials ── */}
-        {step === 'credentials' && (
+        {step === 'login' && (
           <div className="bg-white/10 backdrop-blur-xl rounded-2xl border border-white/20 shadow-2xl p-8">
             <h2 className="text-xl font-semibold text-white mb-6">Sign In to Continue</h2>
 
@@ -139,29 +124,6 @@ export default function Login() {
               </button>
             </form>
 
-            {/* Quick Login */}
-            <div className="mt-6">
-              <div className="flex items-center gap-3 mb-3">
-                <div className="flex-1 h-px bg-white/20" />
-                <span className="text-blue-300/60 text-xs">Quick Login (Demo)</span>
-                <div className="flex-1 h-px bg-white/20" />
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                {quickLogins.map(ql => (
-                  <button
-                    key={ql.email}
-                    onClick={() => quickLogin(ql.email)}
-                    className="p-2.5 bg-white/5 hover:bg-white/15 border border-white/10 rounded-xl transition-all text-center group"
-                  >
-                    <div className="text-sm font-medium text-white group-hover:text-blue-200">{ql.label}</div>
-                    <div className="text-xs text-blue-300/60">{ql.role}</div>
-                  </button>
-                ))}
-              </div>
-              <p className="text-center text-blue-300/50 text-xs mt-3">
-                Click to fill credentials, then click Sign In
-              </p>
-            </div>
           </div>
         )}
 
@@ -216,7 +178,7 @@ export default function Login() {
 
               <button
                 type="button"
-                onClick={() => { cancelPendingLogin(); setStep('credentials'); setOtp(''); setError(''); }}
+                onClick={cancel}
                 className="w-full py-2.5 text-blue-300/70 hover:text-blue-200 text-sm flex items-center justify-center gap-1.5 transition-colors"
               >
                 <ArrowLeft className="w-3.5 h-3.5" /> Back to login
@@ -234,14 +196,18 @@ export default function Login() {
                 Your organisation requires 2FA for every account. Set it up to finish signing in.
               </p>
             </div>
-            <TwoFactorSetup
-              inline
-              onClose={() => {
-                cancelPendingLogin();
-                setStep('credentials');
-                setPassword('');
-              }}
-            />
+            <TwoFactorSetup onClose={cancel} />
+          </div>
+        )}
+
+        {/* ── Step 3: replace a temporary password ── */}
+        {step === 'change' && (
+          <div className="bg-white rounded-2xl shadow-2xl p-8">
+            <h2 className="text-xl font-semibold text-gray-900">Choose your own password</h2>
+            <p className="text-gray-500 text-sm mt-1 mb-5">
+              You signed in with a temporary password. Replace it to finish signing in.
+            </p>
+            <ChangePassword />
           </div>
         )}
 

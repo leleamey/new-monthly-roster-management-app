@@ -2,15 +2,16 @@ import React, { useState } from 'react';
 import { useStore, User, Role } from '../store/useStore';
 import {
   Plus, Edit2, Trash2, ToggleLeft, ToggleRight,
-  Search, Shield, X, Mail, User as UserIcon, Check
+  Search, Shield, X, Mail, User as UserIcon, Check, KeyRound, Smartphone
 } from 'lucide-react';
 
 interface UserModalProps {
   user?: User;
   onClose: () => void;
+  onTempPassword: (email: string, password: string) => void;
 }
 
-function UserModal({ user, onClose }: UserModalProps) {
+function UserModal({ user, onClose, onTempPassword }: UserModalProps) {
   const { addUser, updateUser, darkMode, users } = useStore();
   const [name, setName] = useState(user?.name || '');
   const [email, setEmail] = useState(user?.email || '');
@@ -18,7 +19,7 @@ function UserModal({ user, onClose }: UserModalProps) {
   const [status, setStatus] = useState<'active' | 'inactive'>(user?.status || 'active');
   const [error, setError] = useState('');
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !email.trim()) { setError('Name and email are required'); return; }
     if (!email.includes('@')) { setError('Enter a valid email address'); return; }
@@ -26,12 +27,12 @@ function UserModal({ user, onClose }: UserModalProps) {
     const duplicate = users.find(u => u.email.toLowerCase() === email.toLowerCase() && u.id !== user?.id);
     if (duplicate) { setError('A user with this email already exists'); return; }
 
-    if (user) {
-      updateUser(user.id, { name, email, role, status });
-    } else {
-      addUser({ name, email, role, status });
-    }
+    const result = user
+      ? await updateUser(user.id, { name, email, role, status })
+      : await addUser({ name, email, role, status });
+    if (!result.ok) { setError(result.error ?? 'Could not save'); return; }
     onClose();
+    if (result.tempPassword) onTempPassword(email, result.tempPassword);
   };
 
   return (
@@ -123,13 +124,23 @@ function UserModal({ user, onClose }: UserModalProps) {
 }
 
 export default function UserManagement() {
-  const { users, deleteUser, toggleUserStatus, darkMode, roster, leaves, currentUser } = useStore();
+  const { users, deleteUser, toggleUserStatus, resetPassword, resetTwoFactor, darkMode, roster, leaves, currentUser } = useStore();
   const [showModal, setShowModal] = useState(false);
   const [editUser, setEditUser] = useState<User | undefined>();
   const [search, setSearch] = useState('');
   const [filterRole, setFilterRole] = useState<'all' | 'admin' | 'user'>('all');
   const [filterStatus, setFilterStatus] = useState<'all' | 'active' | 'inactive'>('all');
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
+
+  const [temp, setTemp] = useState<{ email: string; password: string } | null>(null);
+  const showTemp = (email: string, password: string) => setTemp({ email, password });
+
+  const handleReset = async (user: User, kind: 'password' | '2fa') => {
+    const what = kind === '2fa' ? '2FA and password' : 'password';
+    if (!window.confirm(`Reset the ${what} for ${user.name}? They will be signed out and need a new temporary password.`)) return;
+    const result = await (kind === '2fa' ? resetTwoFactor : resetPassword)(user.id);
+    if (result.tempPassword) showTemp(user.email, result.tempPassword);
+  };
 
   let filteredUsers = users
     .filter(u => u.name.toLowerCase().includes(search.toLowerCase()) || u.email.toLowerCase().includes(search.toLowerCase()))
@@ -286,6 +297,19 @@ export default function UserManagement() {
                   {isDeleting ? 'Confirm?' : 'Delete'}
                 </button>
               </div>
+              {user.id !== currentUser?.id && (
+                <div className="flex items-center gap-4 mt-3 text-xs">
+                  <span className={user.twoFactorEnabled ? 'text-green-600' : 'text-orange-500'}>
+                    {user.twoFactorEnabled ? '2FA on' : '2FA not set up yet'}
+                  </span>
+                  <button onClick={() => handleReset(user, 'password')} className="ml-auto text-blue-500 hover:underline">
+                    <KeyRound className="w-3 h-3 inline mr-1" />Reset password
+                  </button>
+                  <button onClick={() => handleReset(user, '2fa')} className="text-blue-500 hover:underline">
+                    <Smartphone className="w-3 h-3 inline mr-1" />Reset 2FA
+                  </button>
+                </div>
+              )}
             </div>
           );
         })}
@@ -302,8 +326,22 @@ export default function UserManagement() {
       {showModal && (
         <UserModal
           user={editUser}
+          onTempPassword={showTemp}
           onClose={() => { setShowModal(false); setEditUser(undefined); }}
         />
+      )}
+
+      {temp && (
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
+          <div role="dialog" className="w-full max-w-sm rounded-2xl bg-white text-gray-900 p-6 space-y-4 shadow-2xl">
+            <h3 className="font-bold">Temporary password</h3>
+            <p className="text-sm text-gray-600">
+              Give this to {temp.email}. It is shown only once. They will set up 2FA and choose their own password when they sign in.
+            </p>
+            <p className="font-mono text-center text-lg p-3 bg-gray-100 rounded-lg select-all">{temp.password}</p>
+            <button onClick={() => setTemp(null)} className="w-full py-2.5 bg-blue-600 text-white rounded-lg text-sm font-medium">I've copied it</button>
+          </div>
+        </div>
       )}
     </div>
   );

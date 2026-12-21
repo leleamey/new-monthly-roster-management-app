@@ -12,6 +12,7 @@ A monthly team roster management application built with React, TypeScript, Tailw
 - **date-fns** for date handling
 - **Vite** for bundling
 - **xlsx** + **jsPDF** for export
+- **Python 3.8+** backend (standard library only) with **SQLite**: `server/roster_server.py`
 
 ---
 
@@ -19,15 +20,24 @@ A monthly team roster management application built with React, TypeScript, Tailw
 
 ```bash
 npm install
+python3 server/roster_server.py init "Admin User=admin@teamroster.com"   # first run only: prints a temporary password
+python3 server/roster_server.py serve &
 npm run dev
 ```
 
 Open your browser at **http://localhost:5173/**
 
-### Default Login
-| Email | Password |
-|-------|----------|
-| `admin@teamroster.com` | any 4+ characters |
+### Signing in
+Every account needs a password and a TOTP 2FA code, both checked by the server. At first sign-in with a
+temporary password, the user links an authenticator app and chooses their own password.
+
+Tests: `python3 server/test_server.py`
+
+### Deployment
+nginx serves `dist/index.html` and proxies `/roster-api/` to the backend. See `server/nginx-roster.conf` and
+`server/roster-backend.service`. A static host such as GitHub Pages cannot run the backend.
+
+If every admin is locked out, run `roster_server.py reset-user EMAIL` on the server with `ROSTER_DB` set.
 
 ---
 
@@ -45,7 +55,8 @@ Open your browser at **http://localhost:5173/**
 ### 1. Add Team Members
 - Go to **User Management** → click **Add User**
 - Fill in Name, Email, Role (`user`), Status (`active`)
-- Each user logs in with their email + any password (4+ chars)
+- Give the user the temporary password shown (it appears only once)
+- Use **Reset password** or **Reset 2FA** on the user's card if they are locked out
 
 ### 2. Create the Monthly Roster
 Go to **Roster Calendar** and choose one of three methods:
@@ -76,7 +87,7 @@ Go to **Roster Calendar** and choose one of three methods:
 ## User Workflow
 
 ### 1. Login
-- Use your email + any password (4+ characters)
+- Use your email, your password and the 6-digit code from your authenticator app
 
 ### 2. View Your Roster
 - **Dashboard** shows today's shift coverage
@@ -133,9 +144,11 @@ src/
 ├── main.tsx                  # Entry point
 ├── index.css                 # Global styles
 ├── store/
-│   └── useStore.ts           # Zustand store — all state and actions
+│   └── useStore.ts           # Zustand store — calls the backend API
 ├── components/
 │   ├── Login.tsx             # Login screen
+│   ├── TwoFactorSetup.tsx    # 2FA enrolment during login
+│   ├── ChangePassword.tsx    # Password form
 │   ├── Header.tsx            # Top bar — month nav, export, notifications
 │   ├── Sidebar.tsx           # Navigation sidebar
 │   ├── Dashboard.tsx         # Overview — stats, today's shifts, leave summary

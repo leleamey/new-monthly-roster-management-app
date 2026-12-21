@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useStore, REQUIRE_2FA } from './store/useStore';
+import { useStore } from './store/useStore';
 import Login from './components/Login';
 import Sidebar from './components/Sidebar';
 import Header from './components/Header';
@@ -15,18 +15,22 @@ import { exportToExcel, exportToPDF, generateRosterMessage, getWhatsAppLink, get
 import { format } from 'date-fns';
 
 export default function App() {
-  const { isAuthenticated, activeView, darkMode, roster, users, shifts, currentMonth, currentUser, logout } = useStore();
+  const { authStage, activeView, darkMode, roster, users, shifts, currentMonth, refresh, errorToast } = useStore();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const missing2FA = REQUIRE_2FA && isAuthenticated && !currentUser?.twoFactorEnabled;
 
-  // Defence in depth: kill any session that somehow exists without 2FA
+  // The server owns the session: ask it on load, then keep this copy up to date
   useEffect(() => {
-    if (missing2FA) logout();
-  }, [missing2FA, logout]);
+    refresh();
+    const tick = () => {
+      if (!document.hidden && useStore.getState().authStage === 'full') refresh();
+    };
+    const timer = setInterval(tick, 20000);
+    window.addEventListener('focus', tick);
+    return () => { clearInterval(timer); window.removeEventListener('focus', tick); };
+  }, [refresh]);
 
-  if (!isAuthenticated || missing2FA) {
-    return <Login />;
-  }
+  if (authStage === 'loading') return <div className="min-h-screen bg-blue-950" />;
+  if (authStage !== 'full') return <Login />;
 
   const handleExcelExport = () => {
     exportToExcel(roster, users, shifts, currentMonth);
@@ -80,6 +84,12 @@ export default function App() {
           {renderView()}
         </main>
       </div>
+
+      {errorToast && (
+        <div role="alert" className="fixed top-4 left-1/2 -translate-x-1/2 z-[60] px-4 py-3 rounded-xl bg-red-600 text-white text-sm shadow-xl">
+          {errorToast}
+        </div>
+      )}
 
       {/* WhatsApp Floating Button */}
       <WhatsAppButton />

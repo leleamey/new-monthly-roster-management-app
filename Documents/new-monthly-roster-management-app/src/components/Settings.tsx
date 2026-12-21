@@ -1,38 +1,21 @@
 import React, { useState } from 'react';
-import { useStore, REQUIRE_2FA } from '../store/useStore';
+import { useStore } from '../store/useStore';
 import { format } from 'date-fns';
 import {
   Settings as SettingsIcon, Moon, Sun, Clock, Users,
   MessageCircle, Mail, Phone, Send, Download, ExternalLink,
-  ShieldCheck, ShieldOff, KeyRound
+  ShieldCheck, KeyRound
 } from 'lucide-react';
 import { getWhatsAppLink, getEmailLink, generateRosterMessage, exportToPDF } from '../utils/exportUtils';
-import TwoFactorSetup from './TwoFactorSetup';
+import ChangePassword from './ChangePassword';
 
 export default function Settings() {
-  const { darkMode, toggleDarkMode, shifts, users, roster, currentMonth, currentUser, disableTwoFactor } = useStore();
+  const { darkMode, toggleDarkMode, shifts, users, roster, currentMonth } = useStore();
   const [whatsappNumber, setWhatsappNumber] = useState('');
   const [selectedWhatsappUser, setSelectedWhatsappUser] = useState('');
   const [minStrength, setMinStrength] = useState(3);
 
-  const [show2FASetup, setShow2FASetup] = useState(false);
-  const [disableOtp, setDisableOtp] = useState('');
-  const [disableError, setDisableError] = useState('');
-  const [showDisableForm, setShowDisableForm] = useState(false);
-
   const activeUsers = users.filter(u => u.status === 'active');
-  const twoFAEnabled = currentUser?.twoFactorEnabled ?? false;
-
-  const handleDisable2FA = () => {
-    setDisableError('');
-    const ok = disableTwoFactor(disableOtp.replace(/\s/g, ''));
-    if (ok) {
-      setShowDisableForm(false);
-      setDisableOtp('');
-    } else {
-      setDisableError('Incorrect code. Try again.');
-    }
-  };
 
   const handleWhatsAppShare = () => {
     const message = generateRosterMessage(roster, users, shifts, currentMonth);
@@ -85,99 +68,23 @@ export default function Settings() {
         </div>
       </div>
 
-      {/* Two-Factor Authentication */}
+      {/* Account security */}
       <div className={`rounded-2xl border p-6 ${darkMode ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-200'}`}>
         <div className="flex items-center gap-3 mb-5">
-          <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${twoFAEnabled ? 'bg-green-100 dark:bg-green-900/30' : 'bg-orange-100 dark:bg-orange-900/30'}`}>
-            {twoFAEnabled
-              ? <ShieldCheck className="w-4 h-4 text-green-600 dark:text-green-400" />
-              : <ShieldOff className="w-4 h-4 text-orange-500 dark:text-orange-400" />
-            }
+          <div className="w-8 h-8 rounded-lg flex items-center justify-center bg-green-100 dark:bg-green-900/30">
+            <ShieldCheck className="w-4 h-4 text-green-600 dark:text-green-400" />
           </div>
-          <div className="flex-1">
+          <div>
             <h3 className={`font-semibold ${darkMode ? 'text-white' : 'text-gray-900'}`}>Two-Factor Authentication</h3>
             <p className={`text-xs ${darkMode ? 'text-gray-400' : 'text-gray-500'}`}>
-              {twoFAEnabled ? 'Your account is protected with TOTP 2FA' : 'Add an extra layer of security to your account'}
+              Mandatory for every account and checked by the server. Lost your phone? Ask another admin to reset your 2FA.
             </p>
           </div>
-          <span className={`text-xs font-semibold px-2.5 py-1 rounded-full ${twoFAEnabled ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' : 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400'}`}>
-            {twoFAEnabled ? 'Enabled' : 'Disabled'}
-          </span>
         </div>
-
-        {!twoFAEnabled && (
-          <div className="space-y-4">
-            <div className={`p-4 rounded-xl text-sm ${darkMode ? 'bg-gray-700/50 text-gray-300' : 'bg-blue-50 text-blue-800'}`}>
-              <p className="font-medium mb-1">How it works</p>
-              <p className={`text-xs ${darkMode ? 'text-gray-400' : 'text-blue-700'}`}>
-                After entering your password, you'll be asked for a 6-digit code from your authenticator app (Google Authenticator, Authy, etc.). Works with any TOTP-compatible app.
-              </p>
-            </div>
-            <button
-              onClick={() => setShow2FASetup(true)}
-              className="flex items-center gap-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-medium transition-colors"
-            >
-              <ShieldCheck className="w-4 h-4" /> Enable 2FA
-            </button>
-          </div>
-        )}
-
-        {twoFAEnabled && (
-          <div className="space-y-4">
-            <div className={`flex items-center gap-3 p-4 rounded-xl ${darkMode ? 'bg-green-900/20 border border-green-800/40' : 'bg-green-50 border border-green-200'}`}>
-              <ShieldCheck className="w-5 h-5 text-green-500 flex-shrink-0" />
-              <p className={`text-sm ${darkMode ? 'text-green-300' : 'text-green-700'}`}>
-                2FA is active. Each login requires a code from your authenticator app.
-              </p>
-            </div>
-
-            {REQUIRE_2FA ? (
-              <p className={`text-xs ${darkMode ? 'text-gray-400' : 'text-gray-500'}`}>
-                2FA is mandatory for all accounts and cannot be disabled.
-              </p>
-            ) : !showDisableForm ? (
-              <button
-                onClick={() => setShowDisableForm(true)}
-                className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-medium transition-colors border ${darkMode ? 'border-red-700 text-red-400 hover:bg-red-900/20' : 'border-red-300 text-red-600 hover:bg-red-50'}`}
-              >
-                <ShieldOff className="w-4 h-4" /> Disable 2FA
-              </button>
-            ) : (
-              <div className="space-y-3">
-                <p className={`text-sm font-medium ${darkMode ? 'text-gray-200' : 'text-gray-700'}`}>
-                  <KeyRound className="w-4 h-4 inline mr-1" />
-                  Enter your current authenticator code to confirm:
-                </p>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={6}
-                  value={disableOtp}
-                  onChange={e => { setDisableOtp(e.target.value.replace(/\D/g, '')); setDisableError(''); }}
-                  onKeyDown={e => e.key === 'Enter' && handleDisable2FA()}
-                  placeholder="000000"
-                  className={`w-40 px-3 py-2.5 text-center text-xl font-mono tracking-widest rounded-xl border ${darkMode ? 'bg-gray-700 border-gray-600 text-white' : 'bg-white border-gray-300'} focus:outline-none focus:ring-2 focus:ring-red-400`}
-                />
-                {disableError && <p className="text-red-500 text-xs">{disableError}</p>}
-                <div className="flex gap-2">
-                  <button
-                    onClick={handleDisable2FA}
-                    disabled={disableOtp.length < 6}
-                    className="px-4 py-2 bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white rounded-xl text-sm font-medium transition-colors"
-                  >
-                    Confirm Disable
-                  </button>
-                  <button
-                    onClick={() => { setShowDisableForm(false); setDisableOtp(''); setDisableError(''); }}
-                    className={`px-4 py-2 rounded-xl text-sm font-medium transition-colors border ${darkMode ? 'border-gray-600 text-gray-300 hover:bg-gray-700' : 'border-gray-200 text-gray-600 hover:bg-gray-50'}`}
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
+        <h4 className={`text-sm font-medium mb-3 ${darkMode ? 'text-gray-200' : 'text-gray-700'}`}>
+          <KeyRound className="w-4 h-4 inline mr-1" /> Change password
+        </h4>
+        <div className="max-w-sm"><ChangePassword askCurrent /></div>
       </div>
 
       {/* Shift Configuration */}
@@ -344,7 +251,6 @@ proxy_pass http://localhost:3001 (API)`}
         </div>
       </div>
 
-      {show2FASetup && <TwoFactorSetup onClose={() => setShow2FASetup(false)} />}
     </div>
   );
 }

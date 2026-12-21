@@ -16,7 +16,7 @@ function ApplyLeaveModal({ onClose }: ApplyLeaveModalProps) {
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!date || !reason.trim()) { setError('Please fill all fields'); return; }
 
@@ -24,7 +24,8 @@ function ApplyLeaveModal({ onClose }: ApplyLeaveModalProps) {
     const existing = leaves.find(l => l.userId === currentUser!.id && l.date === date && l.status !== 'rejected');
     if (existing) { setError('You already have a leave request for this date'); return; }
 
-    applyLeave(currentUser!.id, date, reason.trim());
+    const result = await applyLeave(date, reason.trim());
+    if (!result.ok) { setError(result.error ?? 'Request failed'); return; }
     onClose();
   };
 

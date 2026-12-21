@@ -10,6 +10,9 @@ const __dirname = path.dirname(__filename);
 
 // https://vite.dev/config/
 export default defineConfig({
+  // Local development: run `python3 server/roster_server.py serve` alongside vite
+  server: { proxy: { "/roster-api": "http://127.0.0.1:5001" } },
+  preview: { proxy: { "/roster-api": "http://127.0.0.1:5001" } },
   plugins: [react(), tailwindcss(), viteSingleFile()],
   resolve: {
     alias: {

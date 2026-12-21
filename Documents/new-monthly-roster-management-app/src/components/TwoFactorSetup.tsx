@@ -5,50 +5,46 @@ import { ShieldCheck, Copy, CheckCircle, X, Smartphone, KeyRound } from 'lucide-
 
 interface Props {
   onClose: () => void;
-  onDone?: () => void;
-  inline?: boolean;
 }
 
-type Step = 'scan' | 'verify' | 'done';
+type Step = 'scan' | 'verify';
 
-export default function TwoFactorSetup({ onClose, onDone, inline = false }: Props) {
-  const { darkMode, initSetupTwoFactor, confirmSetupTwoFactor } = useStore();
+export default function TwoFactorSetup({ onClose }: Props) {
+  const { darkMode, startTwoFactorSetup, verifyTwoFactor } = useStore();
   const [step, setStep] = useState<Step>('scan');
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [manualSecret, setManualSecret] = useState('');
   const [token, setToken] = useState('');
   const [error, setError] = useState('');
+  const [loadError, setLoadError] = useState(false);
   const [copied, setCopied] = useState(false);
   const initialized = useRef(false);
 
   useEffect(() => {
     if (initialized.current) return;
     initialized.current = true;
-    const data = initSetupTwoFactor();
-    if (!data) return;
-    setManualSecret(data.secret);
-    QRCode.toDataURL(data.qrUri, { width: 220, margin: 2 })
-      .then(url => setQrDataUrl(url))
-      .catch(() => setQrDataUrl(''));
+    startTwoFactorSetup().then(async data => {
+      if (!data) { setLoadError(true); return; }
+      setManualSecret(data.secret);
+      setQrDataUrl(await QRCode.toDataURL(data.qrUri, { width: 220, margin: 2 }).catch(() => ''));
+    });
   }, []);
 
-  const handleVerify = () => {
+  const handleVerify = async () => {
     setError('');
     if (token.replace(/\s/g, '').length !== 6) {
       setError('Enter the 6-digit code from your authenticator app');
       return;
     }
-    const ok = confirmSetupTwoFactor(token.replace(/\s/g, ''));
-    if (ok) {
-      setStep('done');
-      onDone?.();
-    } else {
-      setError('Invalid code — make sure your phone clock is accurate and try again');
+    const result = await verifyTwoFactor(token);
+    if (!result.ok) { // on success the sign-in screen moves on by itself
+      setError(result.error ?? 'Invalid code');
       setToken('');
     }
   };
 
   const handleCopy = async () => {
+    if (!navigator.clipboard) return; // unavailable over plain http; the key can still be selected
     await navigator.clipboard.writeText(manualSecret);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
@@ -58,7 +54,7 @@ export default function TwoFactorSetup({ onClose, onDone, inline = false }: Prop
   const text = darkMode ? 'text-gray-100' : 'text-gray-900';
   const sub = darkMode ? 'text-gray-400' : 'text-gray-500';
 
-  const inner = (
+  return (
     <div className={`w-full max-w-md rounded-2xl shadow-2xl border ${darkMode ? 'bg-gray-900 border-gray-700' : 'bg-white border-gray-200'}`}>
         {/* Header */}
         <div className="flex items-center justify-between p-6 border-b border-gray-200 dark:border-gray-700">
@@ -68,7 +64,7 @@ export default function TwoFactorSetup({ onClose, onDone, inline = false }: Prop
             </div>
             <div>
               <h3 className={`font-semibold ${text}`}>Enable Two-Factor Authentication</h3>
-              <p className={`text-xs ${sub}`}>Step {step === 'scan' ? '1' : step === 'verify' ? '2' : '3'} of 3</p>
+              <p className={`text-xs ${sub}`}>Step {step === 'scan' ? '1' : '2'} of 2</p>
             </div>
           </div>
           <button onClick={onClose} className={`p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 ${sub}`}>
@@ -86,6 +82,7 @@ export default function TwoFactorSetup({ onClose, onDone, inline = false }: Prop
                 </p>
               </div>
 
+              {loadError && <p className="text-red-500 text-sm">Could not load the QR code. Close this and sign in again.</p>}
               {qrDataUrl ? (
                 <div className="flex justify-center">
                   <div className={`p-3 rounded-2xl border-2 ${darkMode ? 'border-gray-600 bg-white' : 'border-gray-200'}`}>
@@ -116,6 +113,7 @@ export default function TwoFactorSetup({ onClose, onDone, inline = false }: Prop
 
               <button
                 onClick={() => setStep('verify')}
+                disabled={!manualSecret}
                 className="w-full py-3 bg-blue-600 hover:bg-blue-500 text-white font-semibold rounded-xl transition-colors"
               >
                 I've scanned the QR code →
@@ -175,35 +173,7 @@ export default function TwoFactorSetup({ onClose, onDone, inline = false }: Prop
             </>
           )}
 
-          {step === 'done' && (
-            <>
-              <div className="text-center py-4">
-                <div className="w-16 h-16 bg-green-100 dark:bg-green-900/30 rounded-full flex items-center justify-center mx-auto mb-4">
-                  <CheckCircle className="w-8 h-8 text-green-600 dark:text-green-400" />
-                </div>
-                <h4 className={`text-lg font-bold mb-2 ${text}`}>2FA Enabled!</h4>
-                <p className={`text-sm ${sub}`}>
-                  Your account is now protected with two-factor authentication.
-                  You'll need your authenticator app every time you log in.
-                </p>
-              </div>
-              <button
-                onClick={onClose}
-                className="w-full py-3 bg-green-600 hover:bg-green-500 text-white font-semibold rounded-xl transition-colors"
-              >
-                Done
-              </button>
-            </>
-          )}
         </div>
-    </div>
-  );
-
-  if (inline) return inner;
-
-  return (
-    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-      {inner}
     </div>
   );
 }

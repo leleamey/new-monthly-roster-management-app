@@ -1,0 +1,24 @@
+[Unit]
+Description=TeamRoster backend (login, 2FA, shared data)
+After=network.target
+
+[Service]
+User=roster
+Group=roster
+StateDirectory=roster
+StateDirectoryMode=0700
+Environment=ROSTER_DB=/var/lib/roster/roster.db ROSTER_PORT=5001
+ExecStart=/usr/bin/python3 -I /opt/roster-backend/roster_server.py serve
+Restart=always
+RestartSec=2
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_UNIX
+MemoryMax=512M
+
+[Install]
+WantedBy=multi-user.target
