@@ -7,7 +7,7 @@ User=roster
 Group=roster
 StateDirectory=roster
 StateDirectoryMode=0700
-Environment=ROSTER_DB=/var/lib/roster/roster.db ROSTER_PORT=5001
+Environment=ROSTER_DB=/var/lib/roster/roster.db ROSTER_PORT=5001 ROSTER_COOKIE_SECURE=1
 ExecStart=/usr/bin/python3 -I /opt/roster-backend/roster_server.py serve
 Restart=always
 RestartSec=2

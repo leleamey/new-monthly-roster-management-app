@@ -37,6 +37,9 @@ Tests: `python3 server/test_server.py`
 nginx serves `dist/index.html` and proxies `/roster-api/` to the backend. See `server/nginx-roster.conf` and
 `server/roster-backend.service`. A static host such as GitHub Pages cannot run the backend.
 
+The site is HTTPS only. `server/make-cert.sh SERVER_IP` (run as root) issues the certificate from a private CA that is
+limited to that address. Each PC must trust `roster-ca.crt` once. Run it again and reload nginx to renew the certificate.
+
 If every admin is locked out, run `roster_server.py reset-user EMAIL` on the server with `ROSTER_DB` set.
 
 ---
