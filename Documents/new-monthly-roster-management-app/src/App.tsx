@@ -82,6 +82,10 @@ export default function App() {
         {/* Page Content */}
         <main className={`flex-1 overflow-auto ${darkMode ? 'bg-gray-900' : 'bg-gray-50'}`}>
           {renderView()}
+          <footer className={`py-4 text-center text-xs ${darkMode ? 'text-gray-500' : 'text-gray-400'}`}>
+            © {new Date().getFullYear()} TeamRoster Pro · Designed &amp; developed by{' '}
+            <span className={`font-semibold italic ${darkMode ? 'text-gray-300' : 'text-gray-600'}`}>Amey Lele</span>
+          </footer>
         </main>
       </div>
 

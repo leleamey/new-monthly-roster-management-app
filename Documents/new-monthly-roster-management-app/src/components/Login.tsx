@@ -216,6 +216,12 @@ export default function Login() {
           <Shield className="w-3.5 h-3.5" />
           <span>TOTP 2FA • Enterprise Grade</span>
         </div>
+
+        {/* Signature */}
+        <p className="mt-4 text-center text-blue-200/70 text-xs">
+          Designed &amp; developed by{' '}
+          <span className="font-semibold text-blue-100 italic tracking-wide">Amey Lele</span>
+        </p>
       </div>
     </div>
   );
