@@ -130,7 +130,7 @@ On the **build PC**:
 
 ```bash
 git clone https://github.com/leleamey/new-monthly-roster-management-app.git
-cd new-monthly-roster-management-app/Documents/new-monthly-roster-management-app   # the app is in this subfolder
+cd new-monthly-roster-management-app
 npm ci
 npm run build                      # produces dist/index.html
 scp dist/index.html amey@172.30.3.82:/tmp/roster-index.html
