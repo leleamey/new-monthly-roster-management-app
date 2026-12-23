@@ -33,7 +33,7 @@ static host **cannot** run the app, because there would be no backend.
 
 **Server**: Ubuntu 20.04 or later (or a similar Linux), with:
 - `python3` 3.8 or later, `nginx`, `openssl`
-- Ports 443 (and 8080 if old links still point there) open to the office network
+- Port 443 open to the office network
 - A fixed IP address: the certificate is tied to it
 
 **Build PC** (where you change the code and build the app):
@@ -111,7 +111,6 @@ If the firewall is on:
 
 ```bash
 sudo ufw allow 443/tcp
-sudo ufw allow 8080/tcp    # only if old links use :8080; it redirects to 443
 ```
 
 ### 3.6 Build and copy the app
