@@ -1,0 +1,3 @@
+*.sh text eol=lf
+# Contains packed data: never change its line endings.
+installer/roster-installer.sh binary

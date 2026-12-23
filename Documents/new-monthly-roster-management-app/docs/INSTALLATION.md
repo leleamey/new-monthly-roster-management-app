@@ -46,6 +46,15 @@ static host **cannot** run the app, because there would be no backend.
 
 ## 3. Fresh installation on a server
 
+**The quick way** is the one-file installer, which does all of this section by itself:
+
+```bash
+scp installer/roster-installer.sh user@NEW-SERVER:
+ssh -t user@NEW-SERVER 'sudo bash roster-installer.sh'
+```
+
+See [INSTALLATION-GUIDE.pdf](INSTALLATION-GUIDE.pdf). The steps below do the same by hand.
+
 Run these on the server unless a step says otherwise. Copy the repository's `server/` folder to the
 server first, for example to your home folder:
 
@@ -94,9 +103,11 @@ several admins at once by adding more `"Name=email"` arguments. `init` only work
 sudo bash ~/roster-server/make-cert.sh 172.30.3.82
 ```
 
+Use the name instead of the IP address if people open the app by name, for example `roster.example.com`.
+
 The first run creates a private certificate authority in `/root/roster-ca/`. Its certificate,
 `/root/roster-ca/roster-ca.crt`, must be trusted once on every PC that opens the app (section 5).
-The CA can only vouch for this one IP address, so trusting it does not let it impersonate other websites.
+The CA can only vouch for this one address, so trusting it does not let it impersonate other websites.
 The site certificate is valid for 820 days.
 
 ### 3.5 Configure nginx
@@ -119,7 +130,7 @@ On the **build PC**:
 
 ```bash
 git clone https://github.com/leleamey/new-monthly-roster-management-app.git
-cd new-monthly-roster-management-app
+cd new-monthly-roster-management-app/Documents/new-monthly-roster-management-app   # the app is in this subfolder
 npm ci
 npm run build                      # produces dist/index.html
 scp dist/index.html amey@172.30.3.82:/tmp/roster-index.html
@@ -215,8 +226,8 @@ sudo bash ~/roster-server/make-cert.sh 172.30.3.82
 sudo systemctl reload nginx
 ```
 
-If the server's IP address changes, the CA is tied to the old one: move `/root/roster-ca` aside, run
-`make-cert.sh` with the new IP, and trust the new `roster-ca.crt` on every PC again.
+If the server's address changes, the CA is tied to the old one: move `/root/roster-ca` aside, run
+`make-cert.sh` with the new address, and trust the new `roster-ca.crt` on every PC again.
 
 ---
 

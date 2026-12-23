@@ -4,6 +4,7 @@ A monthly team roster management application built with React, TypeScript, Tailw
 
 ## Documentation
 
+- **[Install on a new server (PDF)](docs/INSTALLATION-GUIDE.pdf)**: with the one-file installer in [installer/](installer/README.md)
 - **[Installation and operations guide](docs/INSTALLATION.md)**: server setup, HTTPS certificate, deploying updates, backups, recovery, troubleshooting
 - **[User guide and workflows](docs/USER-GUIDE.md)**: signing in with 2FA, team member and admin workflows, leave, user management
 
